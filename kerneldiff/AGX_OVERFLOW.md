@@ -84,6 +84,29 @@ For a tighter, more controlled primitive, use:
 3. **What is `entry_size` in the page-population loop?** (determines actual OOB write size)
 4. **Is there a secondary size check using the original field value?** (would close the bypass)
 
+## Black-box exhaustion — session-18 (2026-11-09)
+
+Exhaustive on-device probing confirmed: **binary analysis is the only remaining path.**
+
+Probes run:
+- All 55 selectors × 9 scalar input patterns (`{0x4000,0}`, `{0x1000,0}`, `{256,32}`, `{1,0}`, `{0,1}`, `{1,1}`, `{0x100,0}`, `{0,0x100}`, single `{1}`)
+- All 55 selectors × struct inputs with `[0x000]=0x100` and `[0x004]=0x100` at sizes 0x20/0x40/0x58/0x80/0x100
+- macOS PoC create-selector numbers (7, 14, 16) tested with their documented exact inputs
+
+Result: **every selector returned kIOReturnBadArgument across every pattern.**
+
+macOS selector numbers (CREATE_SHARED_MEMORY=14, CREATE_COMMAND_QUEUE=7,
+CREATE_NOTIFICATION_QUEUE=16) do NOT work on iOS — the iOS and macOS
+IOGPUFamily selector tables differ completely.
+
+Connection state note: multi-selector sweeps can corrupt connection state;
+each probe batch must use a fresh `IOServiceOpen` connection.
+
+**Next required step:** Mac binary analysis of IOGPUFamily.kext from iOS 26.6.1
+kernelcache (iPhone17,4 / 23G83). Extract the selector dispatch table for
+`AGXDeviceUserClient` and find which selector returns a resource handle in
+its output struct.
+
 ## Files
 
 - `agx_minsize_sweep.json` — full 55-selector minimum-size sweep (stdout from offload job)
