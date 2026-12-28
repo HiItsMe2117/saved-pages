@@ -40,6 +40,11 @@
 | CVE-2026-112689 | AVE2 TOCTOU OOB write (our original target) | iOS 26.7.2 | NO — STILL VULNERABLE on 26.6.1 | empirical (sandbox blocks it) |
 | CVE-2026-39868 | IOGPUFamily double-free | iOS 26.5.2 | YES | prior research notes |
 | CVE-2026-65346 | IOGPUFamily memory corruption | iOS 26.6.1 | YES (patched IN this build) | prior research notes |
+| (no CVE yet) | CoreGraphics PDF type-5 shading OOB write (ShadyVertex) | iOS 27.1 | NO — STILL VULNERABLE | Calif CCC talk (2026-12) |
+| (no CVE yet) | CoreGraphics PDF type-5 shading OOB read (ShadyVertex) | iOS 27.3 | NO — STILL VULNERABLE | Calif CCC talk (2026-12) |
+| (no CVE yet) | AVE2 SPS encoder log2_max_pic_order_count negative-width bit-seeker | iOS 27.3 | NO — STILL VULNERABLE (access via VideoCodecD unverified) | Calif CCC talk (2026-12) |
+| (no CVE yet) | AVE2 PS record OOB iteration (count overwrite) | iOS 27.2.1 | NO — STILL VULNERABLE (access via VideoCodecD unverified) | Calif CCC talk (2026-12) |
+| (no CVE yet) | decmpfs LZFSE truncated bvxn → uninitialized kernel page leak | iOS 27.3 | NO — LIKELY VULNERABLE (empirical probe needed) | Terminus (Revealer-team, 2026-12) |
 
 ---
 
@@ -109,7 +114,7 @@ Extracted from TABLE_A (file offset 0x562d8). Entry format: `IOExternalMethodDis
 - **sel=6**: BTI entry inside larger fn at `0x9bf2f2c`; si_sz=unlimited, so_sz=16; unexplored create path
 - **sel=8**: so_sz=unlimited in addition to si_sz=unlimited; reads only `uc[0x24]`/`uc[0x28]`, never the input struct
 - **sel=22**: so_sz=unlimited, no input required; unexplored
-- **sel=55**: fn=`0x9bf4d18` starts with bare `ret` (not BTI C); calling via BRAA on arm64e would trigger BTI fault → kernel panic
+- **sel=55**: fn=`0x9bf4d18` starts with bare `ret` (not BTI C); empirically returns **BadArgument** — IOKit dispatch helper validates before calling, fn never reached; no BTI fault observed
 
 ## AGXDeviceUserClient Outer Dispatcher (session-17, fully decoded)
 
@@ -228,4 +233,6 @@ Opened via type=**1** on service **"IOGPUDevice"** (session-14 binary analysis o
 - [2026-11-06] "IOGPUDeviceUserClient is opened via IOServiceOpen('IOGPUDevice', type=1)" | BINARY CONFIRMED (high confidence) | `fcn.fffffff009c16634` = IOGPUDevice::newUserClient-like; `cmp x1, 1; b.ne fail`; allocates via `fcn.fffffff009c0b00c`; x3 used as output ptr handler; empirical verification still needed
 - [2026-11-06] "Entitlement gate `com.apple.private.iogpu.disable_wired_collector` in IOGPUDevice::newUserClient" | BINARY FOUND, IMPACT UNVERIFIED | `fcn.fffffff009c133bc` checks AMFI for this property; if absent returns 0 → `newUserClient` returns `0xe00002e2`; unknown if ResearchHost entitlements satisfy this
 - [2026-11-06] "AGXDeviceUserClient has 55 selectors (0–54)" | **CORRECTED (session-17)** | TABLE_A has 56 entries (0–55); `cmp w1, #55; b.hi` correctly allows sel=55 through; sel=55 fn=`0x9bf4d18` starts with bare `ret` (no BTI C); calling it on arm64e would BTI-fault → kernel panic
+- [2026-11-06] "sel=55 BTI fault on arm64e" | **REFUTED (session-17 empirical)** | sel=55 returns BadArgument without crash/panic; IOKit dispatch helper validates fn_ptr before BRAA — bare `ret` at non-BTI-aligned address is caught and returns BadArg without calling the fn
+- [2026-11-06] "sel=22 returns Unsupported" | CONDITIONAL | Unsupported only with Metal init (self[0x103] set); without Metal returns BadArgument — fn never reached
 - [2026-11-06] "sel=8 gate bypass: gate=0 → BadArgument" | **CORRECTED (session-17)** | gate=0 → `add w8,w8,#22` → `0xe00002d8` (not BadArgument); gate IS 1 on fresh connections (set during init), so this path is not observed empirically
